@@ -1,0 +1,19 @@
+{
+  "name": "KrishiPulse — Smart Farming Companion",
+  "short_name": "KrishiPulse",
+  "description": "Voice-first seasonal crop, soil scan, market-glut advisory, and 3-layer multi-crop planner for Indian smallholder farmers.",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#F7F8F4",
+  "theme_color": "#1B5E20",
+  "icons": [
+    {
+      "src": "/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

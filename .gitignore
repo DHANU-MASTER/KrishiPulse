@@ -1,0 +1,21 @@
+# Dependencies & environments
+node_modules/
+**/node_modules/
+.venv/
+**/.venv/
+
+# Secrets & local env files (NEVER commit real keys)
+.env
+**/.env
+.env.*
+!**/.env.example
+
+# Build outputs, legacy notes & runtime data
+client/dist/
+server/data/*.json
+server/data/pool-uploads/
+krishipulsefrontend/
+prompts used/
+*.log
+.DS_Store
+Thumbs.db

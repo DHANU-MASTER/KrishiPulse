@@ -1,0 +1,14 @@
+node_modules
+**/node_modules
+.env
+**/.env
+.env.*
+.git
+.gitignore
+.venv
+client/dist
+server/data/*.json
+*.log
+.DS_Store
+krishipulsefrontend
+prompts used

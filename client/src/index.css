@@ -1,0 +1,137 @@
+@import "tailwindcss";
+
+@layer base {
+  :root {
+    --kp-bg: #F7F8F4;
+    --kp-surface: #FFFFFF;
+    --kp-border: #E3E6DE;
+    --kp-primary: #1B5E20;
+    --kp-primary-container: #E8F5E9;
+    --kp-text: #111827;
+    --kp-muted: #4B5563;
+    --kp-alert-bg: #FFF8F0;
+    --kp-alert-accent: #D84315;
+    --kp-heart: #1976D2;
+    color-scheme: light;
+  }
+
+  html,
+  body {
+    margin: 0;
+    padding: 0;
+    font-family:
+      'Inter',
+      'Roboto',
+      'Noto Sans Kannada',
+      'Noto Sans Devanagari',
+      'Noto Sans Tamil',
+      system-ui,
+      -apple-system,
+      sans-serif;
+    background-color: #F7F8F4;
+    color: #111827;
+    font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+    -webkit-tap-highlight-color: transparent;
+  }
+
+  @media (min-width: 480px) and (max-width: 767px) {
+    body {
+      background-color: #EBEDE6;
+    }
+  }
+}
+
+.kp-card {
+  background-color: #FFFFFF;
+  border: 1px solid #E3E6DE;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+}
+
+.kp-card-interactive {
+  background-color: #FFFFFF;
+  border: 1px solid #E3E6DE;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(17, 24, 39, 0.04);
+  transition: border-color 150ms ease, box-shadow 150ms ease;
+}
+
+.kp-card-interactive:hover {
+  border-color: #9EC0A2;
+  box-shadow: 0 2px 8px rgba(27, 94, 32, 0.07);
+}
+
+.kp-alert-card {
+  background-color: #FFF8F0;
+  border: 1px solid #F3D4B2;
+  border-left: 4px solid #D84315;
+  border-radius: 16px;
+  box-shadow: 0 1px 2px rgba(216, 67, 21, 0.05);
+}
+
+.kp-tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+@keyframes pulse-line {
+  0% {
+    stroke-dashoffset: 180;
+    opacity: 0.4;
+  }
+  50% {
+    stroke-dashoffset: 0;
+    opacity: 1;
+  }
+  100% {
+    stroke-dashoffset: -180;
+    opacity: 0.85;
+  }
+}
+
+.animate-pulse-trace {
+  stroke-dasharray: 180;
+  animation: pulse-line 2s ease-in-out infinite;
+}
+
+@keyframes wave-bar {
+  0%,
+  100% {
+    transform: scaleY(0.35);
+  }
+  50% {
+    transform: scaleY(1);
+  }
+}
+
+.kp-wave-bar {
+  transform-origin: center;
+  animation: wave-bar 0.9s ease-in-out infinite;
+}
+
+@keyframes splash-progress {
+  from {
+    width: 0%;
+  }
+  to {
+    width: 100%;
+  }
+}
+
+.animate-splash-7s {
+  animation: splash-progress 7s linear forwards;
+}
+
+@media print {
+  aside,
+  header,
+  nav,
+  .no-print {
+    display: none !important;
+  }
+  body,
+  main {
+    background: #FFFFFF !important;
+    padding: 0 !important;
+    margin: 0 !important;
+  }
+}

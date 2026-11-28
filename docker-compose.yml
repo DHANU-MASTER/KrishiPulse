@@ -1,0 +1,42 @@
+services:
+  db:
+    image: postgres:16-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-krishipulse}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-krishipulse_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-krishipulse}
+    ports:
+      - '5432:5432'
+    volumes:
+      - krishipulse_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U ${POSTGRES_USER:-krishipulse} -d ${POSTGRES_DB:-krishipulse}']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  app:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    ports:
+      - '8080:8080'
+    environment:
+      NODE_ENV: production
+      PORT: 8080
+      CORS_ORIGIN: ${CORS_ORIGIN:-http://localhost:8080}
+      JWT_SECRET: ${JWT_SECRET:-change-this-production-jwt-secret-min-32-chars}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:?Set GEMINI_API_KEY before starting docker compose}
+      DATABASE_URL: postgres://${POSTGRES_USER:-krishipulse}:${POSTGRES_PASSWORD:-krishipulse_secret}@db:5432/${POSTGRES_DB:-krishipulse}
+      DATABASE_SSL: 'false'
+    volumes:
+      - krishipulse_uploads:/app/server/data
+
+volumes:
+  krishipulse_pgdata:
+  krishipulse_uploads:
