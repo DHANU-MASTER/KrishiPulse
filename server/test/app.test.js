@@ -346,4 +346,127 @@ describe('KrishiPulse unit & API integration tests', () => {
       else process.env.FIRESTORE_PROJECT_ID = prevFsProject;
     }
   });
+
+  it('updates profile via PATCH /api/auth/profile, verifies phone change OTP, and logs out', async () => {
+    // 1. Authenticate farmer
+    const otp1 = await (
+      await fetch(`${baseUrl}/api/auth/send-otp`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ phone: '9333333333' }),
+      })
+    ).json();
+    const v1Res = await fetch(`${baseUrl}/api/auth/verify-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ phone: '9333333333', otp: otp1.demoOtp }),
+    });
+    assert.equal(v1Res.status, 200);
+    let cookie = v1Res.headers.get('set-cookie').split(';')[0];
+
+    await fetch(`${baseUrl}/api/farmer/profile`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        name: 'Suresh Patil',
+        village: 'Gokak',
+        taluk: 'Gokak',
+        state: 'Karnataka',
+        district: 'Belagavi',
+        landSize: 2,
+        landUnit: 'acres',
+        budget: 25000,
+      }),
+    });
+
+    // 2. PATCH /api/auth/profile updates name & land variations
+    const patchRes = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({
+        name: 'Suresh B Patil',
+        landSize: 60,
+        landUnit: 'guntas',
+        soilType: 'Black Cotton',
+        irrigationType: 'Drip Irrigation',
+      }),
+    });
+    assert.equal(patchRes.status, 200);
+    const patchJson = await patchRes.json();
+    assert.equal(patchJson.success, true);
+    assert.equal(patchJson.farmer.name, 'Suresh B Patil');
+    assert.equal(patchJson.farmer.landSize, 60);
+    assert.equal(patchJson.farmer.landUnit, 'guntas');
+    assert.equal(patchJson.farmer.acres, 1.5);
+    assert.equal(patchJson.farmer.soilType, 'Black Cotton');
+    assert.equal(patchJson.farmer.irrigationType, 'Drip Irrigation');
+
+    // Validation error on invalid PATCH body
+    const badPatchRes = await fetch(`${baseUrl}/api/auth/profile`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ name: 'A' }),
+    });
+    assert.equal(badPatchRes.status, 400);
+
+    // 3. Send OTP for phone change + verify-phone-otp
+    const otp2Res = await fetch(`${baseUrl}/api/auth/send-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ phone: '9444444444' }),
+    });
+    assert.equal(otp2Res.status, 200);
+    const otp2 = await otp2Res.json();
+    assert.match(otp2.demoOtp, /^\d{6}$/);
+
+    // Wrong OTP fails with 401
+    const badVerifyRes = await fetch(`${baseUrl}/api/auth/verify-phone-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ phone: '9444444444', otp: '000000' }),
+    });
+    assert.equal(badVerifyRes.status, 401);
+
+    // Valid OTP updates phone and rotates JWT cookie
+    const goodVerifyRes = await fetch(`${baseUrl}/api/auth/verify-phone-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ phone: '9444444444', otp: otp2.demoOtp }),
+    });
+    assert.equal(goodVerifyRes.status, 200);
+    const goodVerifyJson = await goodVerifyRes.json();
+    assert.equal(goodVerifyJson.farmer.phone, '+919444444444');
+    assert.equal(goodVerifyJson.farmer.name, 'Suresh B Patil');
+    const rotatedCookie = goodVerifyRes.headers.get('set-cookie')?.split(';')[0];
+    assert.ok(rotatedCookie && rotatedCookie.includes('kp_token='));
+    cookie = rotatedCookie;
+
+    // Reusing consumed OTP fails
+    const reuseRes = await fetch(`${baseUrl}/api/auth/verify-phone-otp`, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', Cookie: cookie },
+      body: JSON.stringify({ phone: '9444444444', otp: otp2.demoOtp }),
+    });
+    assert.equal(reuseRes.status, 401);
+
+    // /api/auth/me reflects updated phone & profile
+    const meAfterRes = await fetch(`${baseUrl}/api/auth/me`, {
+      headers: { Cookie: cookie },
+    });
+    assert.equal(meAfterRes.status, 200);
+    const meAfterJson = await meAfterRes.json();
+    assert.equal(meAfterJson.phone, '+919444444444');
+    assert.equal(meAfterJson.profile.soilType, 'Black Cotton');
+
+    // 4. Logout clears auth cookie
+    const logoutRes = await fetch(`${baseUrl}/api/auth/logout`, {
+      method: 'POST',
+      headers: { Cookie: cookie },
+    });
+    assert.equal(logoutRes.status, 200);
+    const logoutJson = await logoutRes.json();
+    assert.equal(logoutJson.success, true);
+    const clearedSetCookie = logoutRes.headers.get('set-cookie') || '';
+    assert.ok(clearedSetCookie.includes('kp_token=;'));
+  });
 });

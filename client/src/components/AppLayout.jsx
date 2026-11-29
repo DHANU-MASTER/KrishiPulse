@@ -1,4 +1,4 @@
-import { BookOpen, Home, Map, MapPin, Store } from 'lucide-react';
+import { BookOpen, Home, Map, MapPin, Store, UserCog } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation } from 'react-router-dom';
 import krishiAiPhoto from '../assets/krishi-ai-avatar.jpg';
@@ -6,11 +6,13 @@ import { useApp } from '../context/AppContext.jsx';
 import KrishiAIModal from './KrishiAIModal.jsx';
 import LanguageSwitcherPill from './LanguageSwitcherPill.jsx';
 import LeafPulseLogo from './LeafPulseLogo.jsx';
+import ProfileSettingsModal from './ProfileSettingsModal.jsx';
 
 export default function AppLayout() {
   const { farmer, t } = useApp();
   const location = useLocation();
   const [krishiAiOpen, setKrishiAiOpen] = useState(false);
+  const [profileOpen, setProfileOpen] = useState(false);
   const [isOnline, setIsOnline] = useState(
     typeof navigator !== 'undefined' ? navigator.onLine : true
   );
@@ -79,21 +81,38 @@ export default function AppLayout() {
         </div>
 
         <div className="flex flex-col gap-3">
-          {locationLabel && (
-            <div className="rounded-xl bg-[#F7F8F4] border border-[#E3E6DE] p-3 text-xs">
+          {(locationLabel || farmer?.name || farmer?.phone) && (
+            <button
+              type="button"
+              onClick={() => setProfileOpen(true)}
+              aria-label={t('profile.modalTitle')}
+              className="w-full text-left rounded-xl bg-[#F7F8F4] border border-[#E3E6DE] hover:border-[#1B5E20] hover:bg-[#F1F6F1] p-3 text-xs transition-colors cursor-pointer"
+            >
               <div className="flex items-center justify-between gap-2">
-                <p className="font-bold text-[#111827] truncate">{farmer?.name || 'Farmer'}</p>
-                {farmer?.acres != null && (
-                  <span className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E3E6DE] text-[10px] font-bold text-[#1B5E20] kp-tabular shrink-0">
-                    {farmer.acres} {t('common.acresShort')}
-                  </span>
-                )}
+                <p className="font-bold text-[#111827] truncate">
+                  {farmer?.name || farmer?.phone || 'Farmer'}
+                </p>
+                <div className="flex items-center gap-1.5 shrink-0">
+                  {farmer?.acres != null && (
+                    <span className="px-2 py-0.5 rounded-full bg-[#FFFFFF] border border-[#E3E6DE] text-[10px] font-bold text-[#1B5E20] kp-tabular">
+                      {farmer.acres} {t('common.acresShort')}
+                    </span>
+                  )}
+                  <UserCog className="w-3.5 h-3.5 text-[#1B5E20]" />
+                </div>
               </div>
-              <p className="text-[#4B5563] mt-1 flex items-center gap-1 truncate">
-                <MapPin className="w-3.5 h-3.5 text-[#1B5E20] shrink-0" />
-                <span className="truncate">{locationLabel}</span>
-              </p>
-            </div>
+              {locationLabel && (
+                <p className="text-[#4B5563] mt-1 flex items-center gap-1 truncate">
+                  <MapPin className="w-3.5 h-3.5 text-[#1B5E20] shrink-0" />
+                  <span className="truncate">{locationLabel}</span>
+                </p>
+              )}
+              {(farmer?.soilType || farmer?.irrigationType) && (
+                <p className="text-[10px] font-medium text-[#1B5E20] mt-1 truncate">
+                  {[farmer.soilType, farmer.irrigationType].filter(Boolean).join(' • ')}
+                </p>
+              )}
+            </button>
           )}
 
           <button
@@ -163,6 +182,18 @@ export default function AppLayout() {
                 className="h-5 md:h-6 w-auto object-contain"
               />
             </button>
+
+            <button
+              type="button"
+              onClick={() => setProfileOpen(true)}
+              aria-label={t('profile.modalTitle')}
+              className="h-8 md:h-9 px-2.5 rounded-full bg-[#F7F8F4] border border-[#E3E6DE] hover:border-[#1B5E20] hover:bg-[#E8F5E9] text-[#1B5E20] flex items-center gap-1.5 text-xs font-semibold transition-colors cursor-pointer"
+            >
+              <UserCog className="w-4 h-4 shrink-0" />
+              <span className="hidden sm:inline max-w-[100px] truncate">
+                {farmer?.name ? farmer.name.split(/\s+/)[0] : t('profile.buttonLabel')}
+              </span>
+            </button>
           </div>
         </header>
 
@@ -211,6 +242,7 @@ export default function AppLayout() {
       </nav>
 
       <KrishiAIModal open={krishiAiOpen} onClose={() => setKrishiAiOpen(false)} />
+      <ProfileSettingsModal open={profileOpen} onClose={() => setProfileOpen(false)} />
     </div>
   );
 }

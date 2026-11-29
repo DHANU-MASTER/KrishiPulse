@@ -80,6 +80,8 @@ const farmerProfileSchema = z
     lat: z.coerce.number().min(-90).max(90).optional(),
     lon: z.coerce.number().min(-180).max(180).optional(),
     language: z.string().trim().max(30).optional(),
+    soilType: z.string().trim().max(80).optional(),
+    irrigationType: z.string().trim().max(80).optional(),
     primaryCrops: z.array(z.string().trim().min(1).max(60)).max(10).optional(),
   })
   .refine((data) => data.landSize !== undefined || data.acres !== undefined, {

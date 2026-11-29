@@ -101,7 +101,18 @@ export default function PlotPage() {
   const district = farmer?.district || '';
   const stateName = farmer?.state || '';
   const village = farmer?.village || '';
-  const soil = lastSoilScan?.soilType || '';
+  const soil = lastSoilScan?.soilType || farmer?.soilType || '';
+
+  useEffect(() => {
+    if (farmer?.landSize != null) {
+      setLandSizeInput(String(farmer.landSize));
+    } else if (farmer?.acres != null) {
+      setLandSizeInput(String(farmer.acres));
+    }
+    if (farmer?.landUnit) {
+      setLandUnitInput(farmer.landUnit);
+    }
+  }, [farmer?.landSize, farmer?.acres, farmer?.landUnit]);
 
   const layers = selectedCropPlan?.layers || null;
   const mainCrop = selectedCropPlan?.mainCrop || selectedCropPlan?.crop || '';

@@ -19,6 +19,8 @@ const DEFAULT_STATE = {
     budget: null,
     lat: null,
     lon: null,
+    soilType: '',
+    irrigationType: '',
     profileComplete: false,
   },
   language: 'en',
@@ -102,6 +104,8 @@ function hydrateFromServerFarmer(prev, serverFarmer) {
     budget: serverFarmer.budget ?? prev.farmer.budget,
     lat: typeof serverFarmer.lat === 'number' ? serverFarmer.lat : prev.farmer.lat,
     lon: typeof serverFarmer.lon === 'number' ? serverFarmer.lon : prev.farmer.lon,
+    soilType: serverFarmer.soilType ?? prev.farmer.soilType ?? '',
+    irrigationType: serverFarmer.irrigationType ?? prev.farmer.irrigationType ?? '',
     profileComplete: Boolean(
       serverFarmer.profileComplete || (serverFarmer.name && serverFarmer.district)
     ),
@@ -173,6 +177,11 @@ export function AppProvider({ children }) {
 
   const setFarmerProfile = useCallback((profile) => {
     setState((prev) => hydrateFromServerFarmer(prev, { ...profile, profileComplete: true }));
+  }, []);
+
+  const syncFarmerProfile = useCallback((profile) => {
+    if (!profile) return;
+    setState((prev) => hydrateFromServerFarmer(prev, profile));
   }, []);
 
   const updateFarmerLand = useCallback(({ landSize, landUnit, acres }) => {
@@ -281,6 +290,7 @@ export function AppProvider({ children }) {
     setState(DEFAULT_STATE);
     try {
       localStorage.removeItem(STORAGE_KEY);
+      localStorage.removeItem(OFFLINE_MULTI_CROP_KEY);
     } catch {
       // Ignore storage error
     }
@@ -297,6 +307,7 @@ export function AppProvider({ children }) {
       activeCropPlan: state.selectedCropPlan,
       setAuthSession,
       setFarmerProfile,
+      syncFarmerProfile,
       updateFarmerLand,
       updateFarmerAcres,
       updateFarmerLocation,
@@ -316,6 +327,7 @@ export function AppProvider({ children }) {
       t,
       setAuthSession,
       setFarmerProfile,
+      syncFarmerProfile,
       updateFarmerLand,
       updateFarmerAcres,
       updateFarmerLocation,

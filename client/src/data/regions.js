@@ -223,6 +223,16 @@ export const SOIL_TYPE_OPTIONS = [
   'Sandy Loam',
 ];
 
+export const IRRIGATION_TYPE_OPTIONS = [
+  'Rainfed',
+  'Drip Irrigation',
+  'Sprinkler',
+  'Borewell / Tubewell',
+  'Canal / River',
+  'Open Well',
+  'Mixed',
+];
+
 export const LAND_UNITS = ['acres', 'guntas', 'hectares'];
 
 export function convertLandToAcres(landSize, landUnit = 'acres') {

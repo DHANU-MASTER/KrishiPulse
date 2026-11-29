@@ -114,6 +114,8 @@ function normalizeFarmerRecord(phone, raw = {}) {
     lat: typeof raw.lat === 'number' ? raw.lat : null,
     lon: typeof raw.lon === 'number' ? raw.lon : null,
     language: raw.language || 'en',
+    soilType: raw.soilType || '',
+    irrigationType: raw.irrigationType || '',
     primaryCrops: Array.isArray(raw.primaryCrops) ? raw.primaryCrops : [],
     profileComplete: Boolean(raw.profileComplete || (raw.name && raw.district)),
     soilScans: Array.isArray(raw.soilScans) ? raw.soilScans : [],
@@ -197,6 +199,8 @@ function mapPgFarmerRow(row, expenseRows = []) {
     lat: row.lat != null ? Number(row.lat) : null,
     lon: row.lon != null ? Number(row.lon) : null,
     language: row.language,
+    soilType: row.soil_type || '',
+    irrigationType: row.irrigation_type || '',
     primaryCrops: row.primary_crops,
     profileComplete: row.profile_complete,
     soilScans: row.soil_scans,
@@ -389,10 +393,10 @@ export async function saveFarmerProfile(phone, profileData) {
     const res = await dbQuery(
       `INSERT INTO farmers (
          phone, name, village, taluk, district, state, land_size, land_unit, acres, budget,
-         lat, lon, language, primary_crops, profile_complete, selected_crop_plan, updated_at
+         lat, lon, language, soil_type, irrigation_type, primary_crops, profile_complete, selected_crop_plan, updated_at
        ) VALUES (
          $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
-         $11, $12, $13, $14::jsonb, TRUE, $15::jsonb, NOW()
+         $11, $12, $13, $14, $15, $16::jsonb, TRUE, $17::jsonb, NOW()
        )
        ON CONFLICT (phone) DO UPDATE SET
          name = EXCLUDED.name,
@@ -407,6 +411,8 @@ export async function saveFarmerProfile(phone, profileData) {
          lat = EXCLUDED.lat,
          lon = EXCLUDED.lon,
          language = EXCLUDED.language,
+         soil_type = EXCLUDED.soil_type,
+         irrigation_type = EXCLUDED.irrigation_type,
          primary_crops = EXCLUDED.primary_crops,
          profile_complete = TRUE,
          selected_crop_plan = EXCLUDED.selected_crop_plan,
@@ -426,6 +432,8 @@ export async function saveFarmerProfile(phone, profileData) {
         merged.lat,
         merged.lon,
         merged.language,
+        merged.soilType || '',
+        merged.irrigationType || '',
         JSON.stringify(merged.primaryCrops || []),
         merged.selectedCropPlan ? JSON.stringify(merged.selectedCropPlan) : null,
       ]
@@ -462,6 +470,252 @@ export async function saveFarmerProfile(phone, profileData) {
 
 export async function getFarmerProfile(phone) {
   return getFarmerRecord(phone);
+}
+
+/**
+ * Partially updates editable farmer profile fields (name, land variations, etc.)
+ * across Firestore, PostgreSQL, or file storage while preserving scan/expense history.
+ */
+export async function updateFarmerProfileFields(phone, updates = {}) {
+  const key = normalizePhone(phone);
+  const now = new Date().toISOString();
+
+  const buildMerged = (existing, ts) => {
+    const base = existing || normalizeFarmerRecord(key, { createdAt: ts });
+    const merged = normalizeFarmerRecord(key, {
+      ...base,
+      ...updates,
+      phone: key,
+      soilScans: base.soilScans,
+      leafScans: base.leafScans,
+      expenses: base.expenses,
+      multiCropPlans: base.multiCropPlans,
+      selectedCropPlan: base.selectedCropPlan,
+      createdAt: base.createdAt || ts,
+      updatedAt: ts,
+    });
+    merged.profileComplete = Boolean(base.profileComplete || (merged.name && merged.district));
+    return merged;
+  };
+
+  if (isFirestoreEnabled()) {
+    return runFirestoreFarmerTx(key, (existing, txNow) => {
+      const updated = buildMerged(existing, txNow);
+      return { nextRecord: updated, result: updated };
+    });
+  }
+
+  if (isPostgresEnabled()) {
+    return withDbTransaction(async (client) => {
+      await ensurePgFarmerStub(client, key);
+      const curRes = await client.query('SELECT * FROM farmers WHERE phone = $1 FOR UPDATE', [key]);
+      const expRows = await fetchPgFarmerExpenses(client, key);
+      const existing = mapPgFarmerRow(curRes.rows[0], expRows);
+      const merged = buildMerged(existing, now);
+
+      const updRes = await client.query(
+        `UPDATE farmers
+         SET name = $2,
+             village = $3,
+             taluk = $4,
+             district = $5,
+             state = $6,
+             land_size = $7,
+             land_unit = $8,
+             acres = $9,
+             budget = $10,
+             language = $11,
+             soil_type = $12,
+             irrigation_type = $13,
+             profile_complete = $14,
+             updated_at = NOW()
+         WHERE phone = $1
+         RETURNING *`,
+        [
+          key,
+          merged.name,
+          merged.village,
+          merged.taluk,
+          merged.district,
+          merged.state,
+          merged.landSize,
+          merged.landUnit,
+          merged.acres,
+          merged.budget,
+          merged.language,
+          merged.soilType || '',
+          merged.irrigationType || '',
+          Boolean(merged.profileComplete),
+        ]
+      );
+      return mapPgFarmerRow(updRes.rows[0], expRows);
+    });
+  }
+
+  await ensureFarmersLoaded();
+  const existing = farmersStore.get(key) || normalizeFarmerRecord(key, { createdAt: now });
+  const updated = buildMerged(existing, now);
+  farmersStore.set(key, updated);
+  await persistFarmers();
+  return updated;
+}
+
+/**
+ * Re-keys a farmer record when the user verifies a new mobile number via OTP.
+ * Throws a 409 error if the target phone is already registered to a distinct profile.
+ */
+export async function updateFarmerPhone(oldPhone, newPhone) {
+  const oldKey = normalizePhone(oldPhone);
+  const newKey = normalizePhone(newPhone);
+  const now = new Date().toISOString();
+
+  if (oldKey === newKey) {
+    const existing = await getFarmerRecord(oldKey);
+    if (existing) return existing;
+    return updateFarmerProfileFields(oldKey, {});
+  }
+
+  if (isFirestoreEnabled()) {
+    const db = getFirestoreClient();
+    const oldRef = db.collection('farmers').doc(oldKey);
+    const newRef = db.collection('farmers').doc(newKey);
+
+    return db.runTransaction(async (tx) => {
+      const [oldSnap, newSnap] = await Promise.all([tx.get(oldRef), tx.get(newRef)]);
+      const targetData = newSnap.exists ? newSnap.data() : null;
+      if (targetData && (targetData.profileComplete || targetData.name)) {
+        const conflictErr = new Error(
+          'This phone number is already registered to another farmer account.'
+        );
+        conflictErr.statusCode = 409;
+        throw conflictErr;
+      }
+
+      const sourceData = oldSnap.exists ? oldSnap.data() : { createdAt: now };
+      const updated = normalizeFarmerRecord(newKey, {
+        ...sourceData,
+        phone: newKey,
+        createdAt: sourceData.createdAt || now,
+        updatedAt: now,
+      });
+
+      tx.set(newRef, {
+        ...updated,
+        districtKey: String(updated.district || '').trim().toLowerCase(),
+        updatedAt: now,
+      });
+      if (oldSnap.exists) {
+        tx.delete(oldRef);
+      }
+      return updated;
+    });
+  }
+
+  if (isPostgresEnabled()) {
+    return withDbTransaction(async (client) => {
+      const targetRes = await client.query(
+        'SELECT phone, name, profile_complete FROM farmers WHERE phone = $1 FOR UPDATE',
+        [newKey]
+      );
+      if (
+        targetRes.rows.length > 0 &&
+        (targetRes.rows[0].profile_complete || targetRes.rows[0].name)
+      ) {
+        const conflictErr = new Error(
+          'This phone number is already registered to another farmer account.'
+        );
+        conflictErr.statusCode = 409;
+        throw conflictErr;
+      }
+
+      if (targetRes.rows.length > 0) {
+        await client.query('DELETE FROM farmers WHERE phone = $1', [newKey]);
+      }
+
+      await ensurePgFarmerStub(client, oldKey);
+      const oldRes = await client.query('SELECT * FROM farmers WHERE phone = $1 FOR UPDATE', [oldKey]);
+      const oldRow = oldRes.rows[0];
+
+      const insertRes = await client.query(
+        `INSERT INTO farmers (
+           phone, name, village, taluk, district, state, land_size, land_unit, acres, budget,
+           lat, lon, language, soil_type, irrigation_type, primary_crops, profile_complete,
+           soil_scans, leaf_scans, multi_crop_plans, selected_crop_plan, created_at, updated_at
+         ) VALUES (
+           $1, $2, $3, $4, $5, $6, $7, $8, $9, $10,
+           $11, $12, $13, $14, $15, $16::jsonb, $17,
+           $18::jsonb, $19::jsonb, $20::jsonb, $21::jsonb, $22, NOW()
+         )
+         RETURNING *`,
+        [
+          newKey,
+          oldRow.name,
+          oldRow.village,
+          oldRow.taluk,
+          oldRow.district,
+          oldRow.state,
+          oldRow.land_size,
+          oldRow.land_unit,
+          oldRow.acres,
+          oldRow.budget,
+          oldRow.lat,
+          oldRow.lon,
+          oldRow.language,
+          oldRow.soil_type || '',
+          oldRow.irrigation_type || '',
+          JSON.stringify(oldRow.primary_crops || []),
+          Boolean(oldRow.profile_complete),
+          JSON.stringify(oldRow.soil_scans || []),
+          JSON.stringify(oldRow.leaf_scans || []),
+          JSON.stringify(oldRow.multi_crop_plans || []),
+          oldRow.selected_crop_plan ? JSON.stringify(oldRow.selected_crop_plan) : null,
+          oldRow.created_at,
+        ]
+      );
+
+      await client.query('UPDATE farmer_expenses SET farmer_phone = $2 WHERE farmer_phone = $1', [
+        oldKey,
+        newKey,
+      ]);
+      await client.query(
+        `UPDATE pool_members pm
+         SET phone = $2
+         WHERE phone = $1
+           AND NOT EXISTS (
+             SELECT 1 FROM pool_members existing
+             WHERE existing.pool_id = pm.pool_id AND existing.phone = $2
+           )`,
+        [oldKey, newKey]
+      );
+      await client.query('DELETE FROM farmers WHERE phone = $1', [oldKey]);
+
+      const expRows = await fetchPgFarmerExpenses(client, newKey);
+      return mapPgFarmerRow(insertRes.rows[0], expRows);
+    });
+  }
+
+  await ensureFarmersLoaded();
+  const target = farmersStore.get(newKey);
+  if (target && (target.profileComplete || target.name)) {
+    const conflictErr = new Error(
+      'This phone number is already registered to another farmer account.'
+    );
+    conflictErr.statusCode = 409;
+    throw conflictErr;
+  }
+
+  const existing = farmersStore.get(oldKey) || normalizeFarmerRecord(oldKey, { createdAt: now });
+  const updated = normalizeFarmerRecord(newKey, {
+    ...existing,
+    phone: newKey,
+    createdAt: existing.createdAt || now,
+    updatedAt: now,
+  });
+
+  farmersStore.set(newKey, updated);
+  farmersStore.delete(oldKey);
+  await persistFarmers();
+  return updated;
 }
 
 /**

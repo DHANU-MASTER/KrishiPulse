@@ -14,6 +14,8 @@ CREATE TABLE IF NOT EXISTS farmers (
   lat DOUBLE PRECISION,
   lon DOUBLE PRECISION,
   language VARCHAR(16) NOT NULL DEFAULT 'en',
+  soil_type TEXT NOT NULL DEFAULT '',
+  irrigation_type TEXT NOT NULL DEFAULT '',
   primary_crops JSONB NOT NULL DEFAULT '[]'::jsonb,
   profile_complete BOOLEAN NOT NULL DEFAULT FALSE,
   soil_scans JSONB NOT NULL DEFAULT '[]'::jsonb,
@@ -23,6 +25,9 @@ CREATE TABLE IF NOT EXISTS farmers (
   created_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
   updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );
+
+ALTER TABLE farmers ADD COLUMN IF NOT EXISTS soil_type TEXT NOT NULL DEFAULT '';
+ALTER TABLE farmers ADD COLUMN IF NOT EXISTS irrigation_type TEXT NOT NULL DEFAULT '';
 
 CREATE INDEX IF NOT EXISTS idx_farmers_district_lower
   ON farmers (LOWER(district));

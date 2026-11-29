@@ -42,7 +42,9 @@ export default function MarketPage() {
 
   const stateName = farmer?.state || '';
   const district = farmer?.district || '';
-  const [selectedSoil, setSelectedSoil] = useState(lastSoilScan?.soilType || '');
+  const [selectedSoil, setSelectedSoil] = useState(
+    lastSoilScan?.soilType || farmer?.soilType || ''
+  );
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [pendingCrop, setPendingCrop] = useState(null);
@@ -60,10 +62,10 @@ export default function MarketPage() {
   }, [district]);
 
   useEffect(() => {
-    if (!selectedSoil && lastSoilScan?.soilType) {
-      setSelectedSoil(lastSoilScan.soilType);
+    if (!selectedSoil && (lastSoilScan?.soilType || farmer?.soilType)) {
+      setSelectedSoil(lastSoilScan?.soilType || farmer?.soilType);
     }
-  }, [lastSoilScan?.soilType, selectedSoil]);
+  }, [lastSoilScan?.soilType, farmer?.soilType, selectedSoil]);
 
   const loadAdvisory = useCallback(
     async (soilValue) => {

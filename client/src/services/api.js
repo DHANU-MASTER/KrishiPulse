@@ -50,6 +50,34 @@ export async function fetchMe() {
   return handleJsonResponse(res);
 }
 
+export async function updateAuthProfile(profile) {
+  const res = await fetch('/api/auth/profile', {
+    method: 'PATCH',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(profile),
+  });
+  return handleJsonResponse(res);
+}
+
+export async function verifyPhoneOtp(phone, otp) {
+  const res = await fetch('/api/auth/verify-phone-otp', {
+    method: 'POST',
+    credentials: 'include',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ phone, otp }),
+  });
+  return handleJsonResponse(res);
+}
+
+export async function logoutSession() {
+  const res = await fetch('/api/auth/logout', {
+    method: 'POST',
+    credentials: 'include',
+  });
+  return handleJsonResponse(res);
+}
+
 export async function saveFarmerProfile(profile) {
   const res = await fetch('/api/farmer/profile', {
     method: 'POST',
